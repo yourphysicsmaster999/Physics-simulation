@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UCM & NUCM Physics Simulation</title>
+    <style>
+        :root {
+            --bg-dark: #0a0a0a;
+            --panel-bg: #1a1a1a;
+            --border: #333;
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --accent: #4a90e2;
+            
+            /* Vector Colors */
+            --color-r: #aaaaaa;
+            --color-v: #2ecc71;
+            --color-ac: #3498db;
+            --color-at: #e74c3c;
+            --color-a: #f1c40f;
+            --color-omega: #9b59b6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Layout */
+        #left-panel {
+            flex: 6;
+            position: relative;
+            background: #000;
+        }
+
+        #right-panel {
+            flex: 4;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Camera Controls */
+        .camera-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            gap: 10px;
+            background: rgba(0,0,0,0.6);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        /* Right Panel Sections */
+        .section {
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h2 { font-size: 1.1rem; margin-bottom: 10px; color: #fff; text-transform: uppercase; letter-spacing: 1px; }
+        h3 { font-size: 0.9rem; margin-bottom: 8px; color: var(--accent); }
+
+        /* Controls */
+        .control-group { margin-bottom: 12px; }
+        .control-header { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+        input[type=range] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: var(--accent);
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        button {
+            flex: 1;
+            background: #2a2a2a;
+            color: white;
+            border: 1px solid var(--border);
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+            font-weight: bold;
+        }
+        button:hover { background: #3a3a3a; border-color: var(--accent); }
+        button.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 0.85rem;
+            font-family: monospace;
+        }
+        .stat-item {
+            background: #222;
+            padding: 6px 10px;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+        .stat-label { color: var(--text-muted); }
+        .stat-value { float: right; font-weight: bold; color: #fff; }
+
+        /* Equations */
+        .equation-box {
+            background: #222;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem;
+            border-left: 3px solid transparent;
+            transition: 0.3s;
+        }
+        .equation-box.active {
+            border-left-color: var(--accent);
+            background: #2a2a35;
+        }
+        .eq-line { margin: 4px 0; }
+
+        /* Legend */
+        .legend-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 0.8rem;
+        }
+        .legend-item { display: flex; align-items: center; gap: 8px; }
+        .color-box { width: 12px; height: 12px; border-radius: 2px; }
+
+        /* Graph Canvas Container */
+        #graph-container {
+            width: 100%;
+            height: 150px;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            margin-top: 10px;
+            position: relative;
+        }
+        select {
+            width: 100%;
+            padding: 6px;
+            background: #222;
+            color: #fff;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            margin-bottom: 5px;
+        }
+        
+        .tooltip { cursor: help; border-bottom: 1px dotted var(--text-muted); }
+
+    </style>
+</head>
+<body>
+
+    <div id="left-panel">
+        <canvas id="simCanvas"></canvas>
+        <div class="camera-controls">
+            <button onclick="camera.zoomIn()">Zoom +</button>
+            <button onclick="camera.zoomOut()">Zoom -</button>
+            <button onclick="camera.reset()">Reset View</button>
+        </div>
+    </div>
+
+    <div id="right-panel">
+        
+        <div class="section">
+            <h2>Simulation Controls</h2>
+            <div class="button-group" style="margin-bottom: 15px;">
+                <button id="btnUCM" class="active" onclick="setMode('UCM')">Uniform (UCM)</button>
+                <button id="btnNUCM" onclick="setMode('NUCM')">Non-Uniform (NUCM)</button>
+            </div>
+            <div class="button-group">
+                <button id="btnPlay" onclick="togglePlay()">⏸ Pause</button>
+                <button onclick="resetSim()">⏹ Reset</button>
+                <button id="btnTrail" class="active" onclick="toggleTrail()">Trail: ON</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Parameters</h2>
+            
+            <div class="control-group">
+                <div class="control-header">
+                    <span class="tooltip" title="Radius of the circular path">Radius (r)</span>
+                    <span id="valR">5.0 m</span>
+                </div>
+                <input type="range" id="slideR" min="1" max="10" step="0.1" value="5">
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span class="tooltip" title="Initial Angular Velocity">Initial &omega; (&omega;₀)</span>
+                    <span id="valW">1.0 rad/s</span>
+                </div>
+                <input type="range" id="slideW" min="-5" max="5" step="0.1" value="1">
+            </div>
+
+            <div class="control-group" id="alphaGroup" style="opacity: 0.3; pointer-events: none;">
+                <div class="control-header">
+                    <span class="tooltip" title="Angular Acceleration">Angular Accel (&alpha;)</span>
+                    <span id="valAlpha">0.0 rad/s²</span>
+                </div>
+                <input type="range" id="slideAlpha" min="-2" max="2" step="0.1" value="0">
+            </div>
+            
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Animation Speed</span>
+                    <span id="valSpeed">1.0x</span>
+                </div>
+                <input type="range" id="slideSpeed" min="0.1" max="3" step="0.1" value="1">
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Live Vectors & Data</h2>
+            <div class="stats-grid">
+                <div class="stat-item"><span class="stat-label">Time (t)</span><span class="stat-value" id="statT">0.00 s</span></div>
+                <div class="stat-item"><span class="stat-label">Angle (&theta;)</span><span class="stat-value" id="statTheta">0.00°</span></div>
+                <div class="stat-item"><span class="stat-label">&omega;</span><span class="stat-value" id="statW">0.00 rad/s</span></div>
+                <div class="stat-item"><span class="stat-label">&alpha;</span><span class="stat-value" id="statAlpha">0.00 rad/s²</span></div>
+                <div class="stat-item"><span class="stat-label">Velocity (v)</span><span class="stat-value" id="statV">0.00 m/s</span></div>
+                <div class="stat-item"><span class="stat-label">a_centripetal</span><span class="stat-value" id="statAc">0.00 m/s²</span></div>
+                <div class="stat-item"><span class="stat-label">a_tangential</span><span class="stat-value" id="statAt">0.00 m/s²</span></div>
+                <div class="stat-item"><span class="stat-label">a_total</span><span class="stat-value" id="statA">0.00 m/s²</span></div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Real-Time Graph</h2>
+            <select id="graphSelector">
+                <option value="theta">Angle (θ) vs Time</option>
+                <option value="omega">Angular Vel (ω) vs Time</option>
+                <option value="alpha">Angular Accel (α) vs Time</option>
+                <option value="v">Linear Speed (v) vs Time</option>
+                <option value="a">Total Accel (a) vs Time</option>
+            </select>
+            <div id="graph-container">
+                <canvas id="graphCanvas"></canvas>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Governing Equations</h2>
+            <div id="eqUCM" class="equation-box active">
+                <h3>Uniform Circular Motion (&alpha; = 0)</h3>
+                <div class="eq-line">v = r&omega;</div>
+                <div class="eq-line">a<sub>c</sub> = v² / r = r&omega;²</div>
+                <div class="eq-line">a<sub>t</sub> = 0</div>
+                <div class="eq-line">a<sub>total</sub> = a<sub>c</sub></div>
+            </div>
+            <div id="eqNUCM" class="equation-box">
+                <h3>Non-Uniform Circular Motion (&alpha; &ne; 0)</h3>
+                <div class="eq-line">&omega; = &omega;₀ + &alpha;t</div>
+                <div class="eq-line">&theta; = &theta;₀ + &omega;₀t + ½&alpha;t²</div>
+                <div class="eq-line">a<sub>t</sub> = r&alpha;</div>
+                <div class="eq-line">a<sub>total</sub> = &radic;(a<sub>c</sub>² + a<sub>t</sub>²)</div>
+            </div>
+        </div>
+
+        <div class="section" style="border-bottom: none;">
+            <h2>Vector Legend</h2>
+            <div class="legend-grid">
+                <div class="legend-item"><div class="color-box" style="background: var(--color-r)"></div> Position (r&#8407;)</div>
+                <div class="legend-item"><div class="color-box" style="background: var(--color-v)"></div> Velocity (v&#8407;)</div>
+                <div class="legend-item"><div class="color-box" style="background: var(--color-ac)"></div> Centripetal (a&#8407;<sub>c</sub>)</div>
+                <div class="legend-item"><div class="color-box" style="background: var(--color-at)"></div> Tangential (a&#8407;<sub>t</sub>)</div>
+                <div class="legend-item"><div class="color-box" style="background: var(--color-a)"></div> Total Accel (a&#8407;)</div>
+                <div class="legend-item"><div class="color-box" style="background: var(--color-omega)"></div> Angular (&omega;&#8407; / &alpha;&#8407;)*</div>
+            </div>
+            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 10px;">*Z-axis vectors shown at origin: &odot; (Out of page, +) / &otimes; (Into page, -)</p>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Core Physics State ---
+        const state = {
+            mode: 'UCM', // 'UCM' or 'NUCM'
+            isRunning: true,
+            showTrail: true,
+            t: 0,
+            r: 5.0,
+            theta: 0,
+            omega0: 1.0,
+            omega: 1.0,
+            alpha: 0.0,
+            v: 0,
+            ac: 0,
+            at: 0,
+            a: 0,
+            animSpeed: 1.0,
+            trail: []
+        };
+
+        // --- Canvas & Camera Setup ---
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const PIXEL_PER_METER = 25; // Base scale
+
+        const camera = {
+            x: 0, y: 0, zoom: 1,
+            isDragging: false, lastMouse: {x: 0, y: 0},
+            zoomIn() { this.zoom *= 1.2; },
+            zoomOut() { this.zoom /= 1.2; },
+            reset() { this.x = canvas.width/2; this.y = canvas.height/2; this.zoom = 1; }
+        };
+
+        function resize() {
+            canvas.width = document.getElementById('left-panel').clientWidth;
+            canvas.height = document.getElementById('left-panel').clientHeight;
+            if(!camera.isDragging && state.t === 0) camera.reset();
+        }
+        window.addEventListener('resize', resize);
+
+        // --- Interaction / Panning ---
+        canvas.addEventListener('mousedown', e => {
+            camera.isDragging = true;
+            camera.lastMouse = { x: e.clientX, y: e.clientY };
+        });
+        window.addEventListener('mouseup', () => camera.isDragging = false);
+        window.addEventListener('mousemove', e => {
+            if (camera.isDragging) {
+                camera.x += e.clientX - camera.lastMouse.x;
+                camera.y += e.clientY - camera.lastMouse.y;
+                camera.lastMouse = { x: e.clientX, y: e.clientY };
+            }
+        });
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            e.deltaY < 0 ? camera.zoomIn() : camera.zoomOut();
+        });
+
+        // --- UI Elements & Event Listeners ---
+        const ui = {
+            slideR: document.getElementById('slideR'),
+            slideW: document.getElementById('slideW'),
+            slideAlpha: document.getElementById('slideAlpha'),
+            slideSpeed: document.getElementById('slideSpeed'),
+            alphaGroup: document.getElementById('alphaGroup')
+        };
+
+        function updateInputsFromState() {
+            document.getElementById('valR').innerText = state.r.toFixed(1) + ' m';
+            document.getElementById('valW').innerText = state.omega0.toFixed(1) + ' rad/s';
+            document.getElementById('valAlpha').innerText = state.alpha.toFixed(1) + ' rad/s²';
+            document.getElementById('valSpeed').innerText = state.animSpeed.toFixed(1) + 'x';
+        }
+
+        ui.slideR.oninput = e => { state.r = parseFloat(e.target.value); state.trail = []; updateInputsFromState(); };
+        ui.slideW.oninput = e => { state.omega0 = parseFloat(e.target.value); if(state.t === 0) state.omega = state.omega0; updateInputsFromState(); };
+        ui.slideAlpha.oninput = e => { if(state.mode === 'NUCM') { state.alpha = parseFloat(e.target.value); updateInputsFromState(); }};
+        ui.slideSpeed.oninput = e => { state.animSpeed = parseFloat(e.target.value); updateInputsFromState(); };
+
+        function setMode(mode) {
+            state.mode = mode;
+            document.getElementById('btnUCM').classList.toggle('active', mode === 'UCM');
+            document.getElementById('btnNUCM').classList.toggle('active', mode === 'NUCM');
+            
+            document.getElementById('eqUCM').classList.toggle('active', mode === 'UCM');
+            document.getElementById('eqNUCM').classList.toggle('active', mode === 'NUCM');
+
+            if (mode === 'UCM') {
+                state.alpha = 0;
+                ui.slideAlpha.value = 0;
+                ui.alphaGroup.style.opacity = '0.3';
+                ui.alphaGroup.style.pointerEvents = 'none';
+            } else {
+                state.alpha = parseFloat(ui.slideAlpha.value);
+                ui.alphaGroup.style.opacity = '1';
+                ui.alphaGroup.style.pointerEvents = 'auto';
+            }
+            updateInputsFromState();
+        }
+
+        function togglePlay() {
+            state.isRunning = !state.isRunning;
+            document.getElementById('btnPlay').innerText = state.isRunning ? "⏸ Pause" : "▶ Play";
+            if(state.isRunning) lastTime = performance.now();
+        }
+
+        function toggleTrail() {
+            state.showTrail = !state.showTrail;
+            document.getElementById('btnTrail').classList.toggle('active', state.showTrail);
+            document.getElementById('btnTrail').innerText = state.showTrail ? "Trail: ON" : "Trail: OFF";
+            if(!state.showTrail) state.trail = [];
+        }
+
+        function resetSim() {
+            state.t = 0;
+            state.theta = 0;
+            state.omega = state.omega0;
+            state.trail = [];
+            graphData = [];
+            if(!state.isRunning) togglePlay();
+        }
+
+        // --- Graphing System ---
+        const gCanvas = document.getElementById('graphCanvas');
+        const gCtx = gCanvas.getContext('2d');
+        let graphData = [];
+        const MAX_GRAPH_POINTS = 200;
+
+        function updateGraph() {
+            gCanvas.width = document.getElementById('graph-container').clientWidth;
+            gCanvas.height = document.getElementById('graph-container').clientHeight;
+            
+            const type = document.getElementById('graphSelector').value;
+            let val = 0;
+            let color = '#fff';
+
+            switch(type) {
+                case 'theta': val = state.theta % (2*Math.PI); color = '#aaaaaa'; break;
+                case 'omega': val = state.omega; color = '#9b59b6'; break;
+                case 'alpha': val = state.alpha; color = '#e67e22'; break;
+                case 'v': val = state.v; color = '#2ecc71'; break;
+                case 'a': val = state.a; color = '#f1c40f'; break;
+            }
+
+            if(state.isRunning) {
+                graphData.push(val);
+                if(graphData.length > MAX_GRAPH_POINTS) graphData.shift();
+            }
+
+            gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+            
+            // Draw axes
+            gCtx.strokeStyle = '#333';
+            gCtx.lineWidth = 1;
+            gCtx.beginPath();
+            gCtx.moveTo(0, gCanvas.height/2);
+            gCtx.lineTo(gCanvas.width, gCanvas.height/2);
+            gCtx.stroke();
+
+            if(graphData.length < 2) return;
+
+            // Auto-scale
+            let max = Math.max(...graphData.map(Math.abs));
+            if (max < 0.1) max = 1;
+            
+            gCtx.beginPath();
+            gCtx.strokeStyle = color;
+            gCtx.lineWidth = 2;
+            
+            for(let i=0; i<graphData.length; i++) {
+                const x = (i / MAX_GRAPH_POINTS) * gCanvas.width;
+                const y = gCanvas.height/2 - (graphData[i] / max) * (gCanvas.height/2 * 0.8);
+                if(i===0) gCtx.moveTo(x, y);
+                else gCtx.lineTo(x, y);
+            }
+            gCtx.stroke();
+            
+            // Label max value
+            gCtx.fillStyle = '#888';
+            gCtx.font = '10px sans-serif';
+            gCtx.fillText(`Max: ${max.toFixed(2)}`, 5, 15);
+        }
+
+        // --- Drawing Helpers ---
+        function drawArrow(x, y, dx, dy, color, label, scaleFactor=1) {
+            const len = Math.sqrt(dx*dx + dy*dy) * scaleFactor;
+            if(len < 0.1) return; // Don't draw zero vectors
+            
+            const angle = Math.atan2(dy, dx);
+            const endX = x + Math.cos(angle) * len;
+            const endY = y + Math.sin(angle) * len;
+
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2 / camera.zoom;
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = color;
+            ctx.moveTo(x, y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            // Arrow head
+            const headlen = 8 / camera.zoom;
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.moveTo(endX, endY);
+            ctx.lineTo(endX - headlen * Math.cos(angle - Math.PI / 6), endY - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(endX - headlen * Math.cos(angle + Math.PI / 6), endY - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.fill();
+            
+            // Label
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#fff';
+            ctx.font = `${14/camera.zoom}px sans-serif`;
+            ctx.fillText(label, endX + 5/camera.zoom, endY - 5/camera.zoom);
+        }
+
+        function drawZVector(val, color, label, offset = 0) {
+            if(Math.abs(val) < 0.01) return;
+            const radius = 6 / camera.zoom;
+            const x = offset / camera.zoom;
+            const y = offset / camera.zoom;
+
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = val > 0 ? '#000' : color;
+            ctx.lineWidth = 2 / camera.zoom;
+            ctx.arc(x, y, radius, 0, 2*Math.PI);
+            
+            if (val > 0) {
+                // Dot (Out of page)
+                ctx.fill();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.fillStyle = color;
+                ctx.arc(x, y, radius*0.3, 0, 2*Math.PI);
+                ctx.fill();
+            } else {
+                // Cross (Into page)
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x - radius*0.7, y - radius*0.7);
+                ctx.lineTo(x + radius*0.7, y + radius*0.7);
+                ctx.moveTo(x + radius*0.7, y - radius*0.7);
+                ctx.lineTo(x - radius*0.7, y + radius*0.7);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = color;
+            ctx.font = `${14/camera.zoom}px sans-serif`;
+            ctx.fillText(label, x + radius*1.5, y + radius);
+        }
+
+        // --- Main Loop ---
+        let lastTime = performance.now();
+
+        function update() {
+            const now = performance.now();
+            let dt = (now - lastTime) / 1000;
+            lastTime = now;
+
+            if (dt > 0.1) dt = 0.1; // Prevent huge jumps if tab inactive
+
+            if (state.isRunning) {
+                const simDt = dt * state.animSpeed;
+                state.t += simDt;
+
+                // Physics update
+                if(state.mode === 'UCM') state.alpha = 0;
+                
+                state.omega += state.alpha * simDt;
+                state.theta += state.omega * simDt;
+                
+                // Kinematics
+                state.v = state.r * state.omega;
+                state.ac = state.v * state.v / state.r; // or r * omega^2
+                state.at = state.r * state.alpha;
+                state.a = Math.sqrt(state.ac*state.ac + state.at*state.at);
+
+                // Update UI Stats
+                document.getElementById('statT').innerText = state.t.toFixed(2) + ' s';
+                document.getElementById('statTheta').innerText = (state.theta * 180 / Math.PI % 360).toFixed(1) + '°';
+                document.getElementById('statW').innerText = state.omega.toFixed(2) + ' rad/s';
+                document.getElementById('statAlpha').innerText = state.alpha.toFixed(2) + ' rad/s²';
+                document.getElementById('statV').innerText = state.v.toFixed(2) + ' m/s';
+                document.getElementById('statAc').innerText = state.ac.toFixed(2) + ' m/s²';
+                document.getElementById('statAt').innerText = state.at.toFixed(2) + ' m/s²';
+                document.getElementById('statA').innerText = state.a.toFixed(2) + ' m/s²';
+            }
+
+            render();
+            updateGraph();
+            requestAnimationFrame(update);
+        }
+
+        function render() {
+            // Clear and set transform
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.translate(camera.x, camera.y);
+            ctx.scale(camera.zoom, camera.zoom);
+
+            // Draw grid / axes
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1 / camera.zoom;
+            ctx.beginPath();
+            ctx.moveTo(-10000, 0); ctx.lineTo(10000, 0);
+            ctx.moveTo(0, -10000); ctx.lineTo(0, 10000);
+            ctx.stroke();
+
+            // Draw circular path
+            const pixelRadius = state.r * PIXEL_PER_METER;
+            ctx.beginPath();
+            ctx.setLineDash([5/camera.zoom, 5/camera.zoom]);
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 2 / camera.zoom;
+            ctx.arc(0, 0, pixelRadius, 0, 2 * Math.PI);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Particle position
+            const px = pixelRadius * Math.cos(state.theta);
+            const py = pixelRadius * Math.sin(state.theta);
+
+            // Trails
+            if (state.showTrail && state.isRunning) {
+                state.trail.push({x: px, y: py});
+                if(state.trail.length > 50) state.trail.shift();
+            }
+            
+            if(state.trail.length > 1 && state.showTrail) {
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.lineWidth = 3 / camera.zoom;
+                ctx.moveTo(state.trail[0].x, state.trail[0].y);
+                for(let i=1; i<state.trail.length; i++) {
+                    ctx.lineTo(state.trail[i].x, state.trail[i].y);
+                }
+                ctx.stroke();
+            }
+
+            // Draw Vectors
+            // Visual scale factors to prevent giant vectors from hiding off screen
+            const vScale = 15; 
+            const aScale = 5;
+
+            // Position Vector r
+            drawArrow(0, 0, px, py, 'var(--color-r)', 'r⃗', 1);
+
+            // Velocity Vector v (Tangent)
+            const vx = -Math.sin(state.theta) * state.v;
+            const vy = Math.cos(state.theta) * state.v;
+            drawArrow(px, py, vx, vy, 'var(--color-v)', 'v⃗', vScale);
+
+            // Centripetal Accel ac (Towards center)
+            const acx = -Math.cos(state.theta) * state.ac;
+            const acy = -Math.sin(state.theta) * state.ac;
+            drawArrow(px, py, acx, acy, 'var(--color-ac)', 'a⃗c', aScale);
+
+            // Tangential Accel at (Tangent)
+            if (Math.abs(state.at) > 0.01) {
+                const atx = -Math.sin(state.theta) * state.at;
+                const aty = Math.cos(state.theta) * state.at;
+                drawArrow(px, py, atx, aty, 'var(--color-at)', 'a⃗t', aScale);
+                
+                // Total Accel a (Resultant)
+                drawArrow(px, py, acx + atx, acy + aty, 'var(--color-a)', 'a⃗', aScale);
+                
+                // Draw dotted parallelogram for resultant
+                ctx.beginPath();
+                ctx.setLineDash([3/camera.zoom, 3/camera.zoom]);
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                ctx.moveTo(px + acx * aScale, py + acy * aScale);
+                ctx.lineTo(px + (acx + atx) * aScale, py + (acy + aty) * aScale);
+                ctx.lineTo(px + atx * aScale, py + aty * aScale);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draw Particle
+            ctx.beginPath();
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#fff';
+            ctx.arc(px, py, 6 / camera.zoom, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.shadowBlur = 0; // reset
+
+            // Draw Z-axis vectors (Omega & Alpha) at origin
+            drawZVector(state.omega, 'var(--color-omega)', 'ω⃗', -15);
+            if (Math.abs(state.alpha) > 0.01) {
+                drawZVector(state.alpha, '#e67e22', 'α⃗', 15);
+            }
+
+            // Center point O
+            ctx.fillStyle = '#fff';
+            ctx.font = `${14/camera.zoom}px sans-serif`;
+            ctx.fillText('O', 5/camera.zoom, -5/camera.zoom);
+        }
+
+        // --- Initialization ---
+        resize();
+        camera.reset();
+        requestAnimationFrame(update);
+
+    </script>
+</body>
+</html>
